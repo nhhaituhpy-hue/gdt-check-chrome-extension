@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "GDT Check – Trợ lý CAPTCHA tra cứu MST",
+  "short_name": "GDT Check",
+  "version": "1.0.0",
+  "description": "Gợi ý và tự động điền mã xác nhận trên trang tra cứu người nộp thuế của Cục Thuế, nhận diện hoàn toàn cục bộ trong trình duyệt.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "GDT Check",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": [],
+  "host_permissions": [
+    "https://tracuunnt.gdt.gov.vn/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://tracuunnt.gdt.gov.vn/tcnnt/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "ocr.html",
+        "ocr.js",
+        "icons/*",
+        "vendor/*"
+      ],
+      "matches": [
+        "https://tracuunnt.gdt.gov.vn/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
