@@ -8,7 +8,7 @@ Nhận diện ảnh CAPTCHA chạy **hoàn toàn cục bộ** trong trình duy�
 
 ## Cách hoạt động
 
-1. Người dùng mở trang tra cứu của Cục Thuế và nhập mã số thuế.
+1. Người dùng mở [trang tra cứu](https://tracuunnt.gdt.gov.vn/tcnnt/mstdn.jsp) của Cục Thuế và nhập mã số thuế.
 2. Khi người dùng bấm vào ô **Mã xác nhận**, extension đọc ảnh CAPTCHA hiện tại và **tự động điền** mã gợi ý vào ô (có thể sửa lại nếu cần). Nếu ô đang có mã do người dùng tự nhập, extension giữ nguyên và chỉ hiện nút **Điền mã** để thay thế.
 3. Người dùng **tự bấm Tra cứu** — extension không bao giờ tự gửi form.
 4. Nếu Cục Thuế báo sai mã xác nhận (chưa có kết quả), extension tự đọc và điền lại mã mới cho lần thử tiếp theo.
