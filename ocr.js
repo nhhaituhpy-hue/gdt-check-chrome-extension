@@ -1,6 +1,7 @@
 // Local CAPTCHA recognizer for the GDT taxpayer lookup page.
 // Runs inside a hidden extension iframe (chrome-extension:// origin) so the
-// Tesseract worker and WASM are not subject to the page's CSP.
+// ONNX Runtime / Tesseract workers and WASM are not subject to the page CSP.
+// Primary engine: small CRNN (ONNX, ~40ms). Fallback: Tesseract legacy 5-pass.
 (() => {
   "use strict";
 
@@ -12,7 +13,13 @@
   const CAPTCHA_FOREGROUND_CUTOFF = 245;
   const CAPTCHA_THIN_THRESHOLD_OFFSET = -18;
 
+  const MODEL_CHARSET = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const MODEL_HEIGHT = 40;
+  const MODEL_WIDTH = 160;
+  const MODEL_MIN_CONFIDENCE = 0.5;
+
   let workerPromise = null;
+  let modelPromise = null;
   let queue = Promise.resolve();
   let currentId = null;
   let passIndex = -1;
@@ -21,6 +28,150 @@
     parent.postMessage({ source: "gdt-check-ocr", ...message }, "*");
   }
 
+  // ---------------------------------------------------------------------------
+  // Shared image loading
+  // ---------------------------------------------------------------------------
+  function loadImage(source) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Không thể đọc ảnh CAPTCHA."));
+      image.src = source;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Primary engine: CRNN on ONNX Runtime Web (WASM)
+  // ---------------------------------------------------------------------------
+  function getModel() {
+    if (!modelPromise) {
+      ort.env.wasm.wasmPaths = chrome.runtime.getURL("vendor/ort/");
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.proxy = false;
+      modelPromise = ort.InferenceSession.create(
+        chrome.runtime.getURL("vendor/model/captcha_crnn.onnx"),
+        { executionProviders: ["wasm"] },
+      ).catch((error) => {
+        modelPromise = null;
+        throw error;
+      });
+    }
+    return modelPromise;
+  }
+
+  async function prepareModelInput(dataUrl) {
+    const image = await loadImage(dataUrl);
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height) throw new Error("Ảnh CAPTCHA không có kích thước hợp lệ.");
+
+    const source = document.createElement("canvas");
+    source.width = width;
+    source.height = height;
+    const sourceContext = source.getContext("2d", { willReadFrequently: true });
+    sourceContext.fillStyle = "#fff";
+    sourceContext.fillRect(0, 0, width, height);
+    sourceContext.drawImage(image, 0, 0, width, height);
+    const pixels = sourceContext.getImageData(0, 0, width, height).data;
+
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const luminance = pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114;
+        if (luminance >= CAPTCHA_FOREGROUND_CUTOFF) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < minX || maxY < minY) {
+      minX = 0;
+      minY = 0;
+      maxX = width - 1;
+      maxY = height - 1;
+    }
+    minX = Math.max(0, minX - CAPTCHA_CROP_PADDING);
+    minY = Math.max(0, minY - CAPTCHA_CROP_PADDING);
+    maxX = Math.min(width - 1, maxX + CAPTCHA_CROP_PADDING);
+    maxY = Math.min(height - 1, maxY + CAPTCHA_CROP_PADDING);
+    const cropWidth = maxX - minX + 1;
+    const cropHeight = maxY - minY + 1;
+
+    let targetWidth = Math.round((cropWidth * MODEL_HEIGHT) / cropHeight);
+    if (targetWidth > MODEL_WIDTH - 8) targetWidth = MODEL_WIDTH - 8;
+    if (targetWidth < 1) targetWidth = 1;
+
+    const output = document.createElement("canvas");
+    output.width = MODEL_WIDTH;
+    output.height = MODEL_HEIGHT;
+    const outputContext = output.getContext("2d", { willReadFrequently: true });
+    outputContext.fillStyle = "#fff";
+    outputContext.fillRect(0, 0, MODEL_WIDTH, MODEL_HEIGHT);
+    outputContext.imageSmoothingEnabled = true;
+    outputContext.drawImage(source, minX, minY, cropWidth, cropHeight, 4, 0, targetWidth, MODEL_HEIGHT);
+
+    const out = outputContext.getImageData(0, 0, MODEL_WIDTH, MODEL_HEIGHT).data;
+    const tensor = new Float32Array(MODEL_HEIGHT * MODEL_WIDTH);
+    for (let i = 0, p = 0; i < out.length; i += 4, p++) {
+      const gray = out[i] * 0.299 + out[i + 1] * 0.587 + out[i + 2] * 0.114;
+      tensor[p] = (255 - gray) / 255;
+    }
+    return tensor;
+  }
+
+  function decodeModelOutput(data, dims) {
+    const timesteps = dims[0];
+    const classes = dims[dims.length - 1];
+    const chars = [];
+    const confidences = [];
+    let previous = 0;
+    for (let t = 0; t < timesteps; t++) {
+      const base = t * classes;
+      let maxLogit = -Infinity;
+      for (let c = 0; c < classes; c++) {
+        if (data[base + c] > maxLogit) maxLogit = data[base + c];
+      }
+      let sum = 0;
+      for (let c = 0; c < classes; c++) sum += Math.exp(data[base + c] - maxLogit);
+      let bestClass = 0;
+      let bestProb = -1;
+      for (let c = 0; c < classes; c++) {
+        const prob = Math.exp(data[base + c] - maxLogit) / sum;
+        if (prob > bestProb) {
+          bestProb = prob;
+          bestClass = c;
+        }
+      }
+      if (bestClass !== previous && bestClass !== 0) {
+        chars.push(MODEL_CHARSET[bestClass - 1]);
+        confidences.push(bestProb);
+      }
+      previous = bestClass;
+    }
+    const text = chars.join("");
+    const confidence = confidences.length
+      ? confidences.reduce((a, b) => a + b, 0) / confidences.length
+      : 0;
+    return { text, confidence };
+  }
+
+  async function recognizeWithModel(dataUrl) {
+    const [session, input] = await Promise.all([getModel(), prepareModelInput(dataUrl)]);
+    const outputs = await session.run({
+      input: new ort.Tensor("float32", input, [1, 1, MODEL_HEIGHT, MODEL_WIDTH]),
+    });
+    const logits = outputs.logits;
+    return decodeModelOutput(logits.data, logits.dims);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fallback engine: Tesseract legacy 5-pass ensemble
+  // ---------------------------------------------------------------------------
   function captchaThreshold(histogram) {
     let total = 0;
     let sum = 0;
@@ -87,15 +238,6 @@
       }
     }
     return output;
-  }
-
-  function loadImage(source) {
-    return new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("Không thể đọc ảnh CAPTCHA."));
-      image.src = source;
-    });
   }
 
   function prepareCaptchaImages(image) {
@@ -249,7 +391,7 @@
     return workerPromise;
   }
 
-  async function recognize(dataUrl) {
+  async function recognizeWithTesseract(dataUrl) {
     const image = await loadImage(dataUrl);
     const prepared = prepareCaptchaImages(image);
     const worker = await getWorker();
@@ -276,12 +418,25 @@
     return text;
   }
 
+  async function recognize(dataUrl) {
+    try {
+      const result = await recognizeWithModel(dataUrl);
+      if (result.text.length === CAPTCHA_LENGTH && result.confidence >= MODEL_MIN_CONFIDENCE) {
+        return { text: result.text, engine: "model" };
+      }
+    } catch (error) {
+      /* fall through to Tesseract */
+    }
+    const text = await recognizeWithTesseract(dataUrl);
+    return { text, engine: "tesseract" };
+  }
+
   async function runJob(id, dataUrl) {
     currentId = id;
     passIndex = -1;
     try {
-      const text = await recognize(dataUrl);
-      post({ type: "result", id, text });
+      const result = await recognize(dataUrl);
+      post({ type: "result", id, text: result.text, engine: result.engine });
     } catch (error) {
       post({ type: "error", id, error: error && error.message ? error.message : "OCR failed" });
     } finally {
@@ -294,7 +449,7 @@
     const data = event.data;
     if (!data || data.source !== "gdt-check-content") return;
     if (data.type === "warm") {
-      getWorker().then(() => post({ type: "warmed" })).catch(() => {});
+      getModel().then(() => post({ type: "warmed" })).catch(() => {});
       return;
     }
     if (data.type !== "recognize") return;

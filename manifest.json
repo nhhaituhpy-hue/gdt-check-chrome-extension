@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GDT Check – Trợ lý CAPTCHA tra cứu MST",
   "short_name": "GDT Check",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Gợi ý và tự động điền mã xác nhận trên trang tra cứu người nộp thuế của Cục Thuế, nhận diện hoàn toàn cục bộ trong trình duyệt.",
   "icons": {
     "16": "icons/icon16.png",
