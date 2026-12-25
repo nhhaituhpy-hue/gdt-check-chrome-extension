@@ -9,14 +9,14 @@ Nhận diện ảnh CAPTCHA chạy **hoàn toàn cục bộ** trong trình duy�
 ## Cách hoạt động
 
 1. Người dùng mở trang tra cứu của Cục Thuế và nhập mã số thuế.
-2. Khi người dùng bấm vào ô **Mã xác nhận**, extension đọc ảnh CAPTCHA hiện tại và hiển thị thẻ gợi ý ngay dưới ô nhập.
-3. Người dùng bấm **Điền mã** để điền mã gợi ý vào ô (có thể sửa lại nếu cần), rồi **tự bấm Tra cứu** — extension không bao giờ tự gửi form.
+2. Khi người dùng bấm vào ô **Mã xác nhận**, extension đọc ảnh CAPTCHA hiện tại và **tự động điền** mã gợi ý vào ô (có thể sửa lại nếu cần). Nếu ô đang có mã do người dùng tự nhập, extension giữ nguyên và chỉ hiện nút **Điền mã** để thay thế.
+3. Người dùng **tự bấm Tra cứu** — extension không bao giờ tự gửi form.
 4. Nếu Cục Thuế báo sai mã xác nhận (chưa có kết quả), extension tự đọc và điền lại mã mới cho lần thử tiếp theo.
 5. Khi Cục Thuế đã trả kết quả (tìm thấy người nộp thuế hoặc thông báo không tìm thấy), extension dừng tự động điền.
 
 ## Cài đặt (Load unpacked)
 
-1. Tải mã nguồn repo này về máy hoặc tải bản đóng gói tại [Releases](https://github.com/nhhaituhpy-hue/gdt-check-chrome-extension/releases/latest) (`gdt-check-chrome-extension-v1.0.0.zip`).
+1. Tải mã nguồn repo này về máy hoặc tải bản đóng gói tại [Releases](https://github.com/nhhaituhpy-hue/gdt-check-chrome-extension/releases/latest) (`gdt-check-chrome-extension-v1.0.1.zip`).
 2. Nếu tải file zip, giải nén ra một thư mục (bên trong phải thấy `manifest.json`).
 3. Mở Chrome → `chrome://extensions`.
 4. Bật **Developer mode** (Chế độ dành cho nhà phát triển).

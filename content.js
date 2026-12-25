@@ -393,7 +393,26 @@
   async function processImage(image, kind) {
     const jobId = ++jobSequence;
     activeJob = { id: jobId, kind, startedAt: Date.now() };
+    const startInput = captchaInput();
+    const initialValue = startInput ? startInput.value.trim() : "";
+    const fromUs = Boolean(initialValue) && initialValue === cachedText;
     renderLoading(kind === "auto" ? "Đang đọc mã xác nhận mới…" : "Đang đọc mã xác nhận…");
+
+    // First click fills straight away; if the user already typed their own
+    // code, keep it and only show the suggestion button instead of overwriting.
+    const deliver = (code) => {
+      const input = captchaInput();
+      if (!input) return;
+      const current = input.value.trim();
+      if (current === code) {
+        renderFilled(code);
+        return;
+      }
+      const untouched = fromUs ? current === initialValue : initialValue === "" && current === "";
+      if (untouched) fillCaptcha(code);
+      else renderSuggestion(code);
+    };
+
     let dataUrl;
     try {
       await waitForImage(image);
@@ -406,7 +425,7 @@
     if (dataUrl === cachedImage && cachedText) {
       if (activeJob && activeJob.id === jobId) activeJob = null;
       if (kind === "auto") autoFill(cachedText);
-      else renderSuggestion(cachedText);
+      else deliver(cachedText);
       return;
     }
     try {
@@ -421,7 +440,7 @@
       cachedImage = dataUrl;
       cachedText = text;
       if (kind === "auto") autoFill(text);
-      else renderSuggestion(text);
+      else deliver(text);
     } catch (error) {
       if (!activeJob || activeJob.id !== jobId) return;
       activeJob = null;
