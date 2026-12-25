@@ -536,6 +536,14 @@
     if (target && form && target.matches("input") && form.contains(target)) markSubmitted();
   }, true);
 
+  function prewarmOcr() {
+    ensureOcrFrame().then(() => {
+      if (ocrFrame && ocrFrame.contentWindow) {
+        ocrFrame.contentWindow.postMessage({ source: "gdt-check-content", type: "warm" }, "*");
+      }
+    }).catch(() => {});
+  }
+
   function init() {
     if (!isLookupPage()) return;
     if (hasResult()) {
@@ -543,6 +551,9 @@
       return;
     }
     maybeAutoRefill();
+    // Warm the OCR worker while the user types the tax code so the first
+    // click on the CAPTCHA field only pays for recognition, not WASM init.
+    setTimeout(prewarmOcr, 300);
   }
 
   init();

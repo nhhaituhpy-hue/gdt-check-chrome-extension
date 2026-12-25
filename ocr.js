@@ -253,12 +253,16 @@
     const image = await loadImage(dataUrl);
     const prepared = prepareCaptchaImages(image);
     const worker = await getWorker();
+    // Pass PNG data URLs instead of canvas elements: tesseract.js serializes
+    // canvases with canvas.toBlob(), which can stall ~1s per pass in offscreen
+    // iframes/headless Chromium. Data URLs encode in ~2ms and decode in-worker.
+    const toPng = (canvas) => canvas.toDataURL("image/png");
     const passes = [
-      { image: prepared.grayscale, mode: Tesseract.PSM.SINGLE_WORD, variant: "gray" },
-      { image: prepared.grayscale, mode: Tesseract.PSM.RAW_LINE, variant: "gray" },
-      { image: prepared.binary, mode: Tesseract.PSM.SINGLE_WORD, variant: "bin" },
-      { image: prepared.thinThreshold, mode: Tesseract.PSM.SINGLE_WORD, variant: "thin" },
-      { image: prepared.eroded, mode: Tesseract.PSM.SINGLE_WORD, variant: "eroded" },
+      { image: toPng(prepared.grayscale), mode: Tesseract.PSM.SINGLE_WORD, variant: "gray" },
+      { image: toPng(prepared.grayscale), mode: Tesseract.PSM.RAW_LINE, variant: "gray" },
+      { image: toPng(prepared.binary), mode: Tesseract.PSM.SINGLE_WORD, variant: "bin" },
+      { image: toPng(prepared.thinThreshold), mode: Tesseract.PSM.SINGLE_WORD, variant: "thin" },
+      { image: toPng(prepared.eroded), mode: Tesseract.PSM.SINGLE_WORD, variant: "eroded" },
     ];
     const results = [];
     for (passIndex = 0; passIndex < passes.length; passIndex++) {
@@ -288,7 +292,12 @@
 
   window.addEventListener("message", (event) => {
     const data = event.data;
-    if (!data || data.source !== "gdt-check-content" || data.type !== "recognize") return;
+    if (!data || data.source !== "gdt-check-content") return;
+    if (data.type === "warm") {
+      getWorker().then(() => post({ type: "warmed" })).catch(() => {});
+      return;
+    }
+    if (data.type !== "recognize") return;
     if (typeof data.dataUrl !== "string" || !data.dataUrl.startsWith("data:image/")) return;
     const id = data.id;
     queue = queue.then(() => runJob(id, data.dataUrl)).catch(() => {});

@@ -16,7 +16,7 @@ Nhận diện ảnh CAPTCHA chạy **hoàn toàn cục bộ** trong trình duy�
 
 ## Cài đặt (Load unpacked)
 
-1. Tải mã nguồn repo này về máy hoặc tải bản đóng gói tại [Releases](https://github.com/nhhaituhpy-hue/gdt-check-chrome-extension/releases/latest) (`gdt-check-chrome-extension-v1.0.1.zip`).
+1. Tải mã nguồn repo này về máy hoặc tải bản đóng gói tại [Releases](https://github.com/nhhaituhpy-hue/gdt-check-chrome-extension/releases/latest) (`gdt-check-chrome-extension-v1.0.2.zip`).
 2. Nếu tải file zip, giải nén ra một thư mục (bên trong phải thấy `manifest.json`).
 3. Mở Chrome → `chrome://extensions`.
 4. Bật **Developer mode** (Chế độ dành cho nhà phát triển).
@@ -44,6 +44,7 @@ vendor/                       Tesseract.js, worker, WASM core và eng.traineddat
 
 - Ảnh CAPTCHA của Cục Thuế có 5 ký tự gồm chữ thường và chữ số. Extension cắt nền, phóng to 4×, tạo 4 biến thể nhị phân (gốc, nhị phân, ngưỡng mỏng, co xói mòn) và chạy 5 lượt nhận diện Tesseract legacy; kết quả được chọn theo độ tin cậy trung bình, ưu tiên đồng thuận giữa các lượt và nhân trọng số 2 cho biến thể co xói mòn (ổn định nhất trên mẫu thử cục bộ).
 - OCR chạy trong iframe có origin `chrome-extension://` để không bị CSP của trang GDT ảnh hưởng; giao tiếp với content script qua `postMessage`.
+- Tối ưu tốc độ: worker OCR được khởi động sớm (prewarm) ngay khi trang tra cứu tải xong; các biến thể ảnh được truyền sang worker dưới dạng PNG data URL thay vì canvas (tránh `canvas.toBlob()` chậm trong iframe ẩn). Sau khi prewarm, một lần nhận diện 5 lượt mất khoảng 0,5 giây (đo trên Chromium headless; trước tối ưu ~5,5 giây).
 - Kết quả nhận diện chỉ là **gợi ý**. Người dùng luôn là người quyết định điền mã và bấm tra cứu.
 - Trạng thái "đã bấm tra cứu" được lưu trong `sessionStorage` của tab, tự xoá khi có kết quả.
 
