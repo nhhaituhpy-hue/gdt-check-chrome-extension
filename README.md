@@ -16,11 +16,12 @@ Nhận diện ảnh CAPTCHA chạy **hoàn toàn cục bộ** trong trình duy�
 
 ## Cài đặt (Load unpacked)
 
-1. Tải mã nguồn repo này về máy.
-2. Mở Chrome → `chrome://extensions`.
-3. Bật **Developer mode** (Chế độ dành cho nhà phát triển).
-4. Bấm **Load unpacked** và chọn thư mục repo (thư mục chứa `manifest.json`).
-5. Ghim biểu tượng **GDT Check** lên thanh công cụ để dễ nhận biết.
+1. Tải mã nguồn repo này về máy hoặc tải bản đóng gói tại [Releases](https://github.com/nhhaituhpy-hue/gdt-check-chrome-extension/releases/latest) (`gdt-check-chrome-extension-v1.0.0.zip`).
+2. Nếu tải file zip, giải nén ra một thư mục (bên trong phải thấy `manifest.json`).
+3. Mở Chrome → `chrome://extensions`.
+4. Bật **Developer mode** (Chế độ dành cho nhà phát triển).
+5. Bấm **Load unpacked** và chọn thư mục chứa `manifest.json`.
+6. Ghim biểu tượng **GDT Check** lên thanh công cụ để dễ nhận biết.
 
 ## Quyền truy cập
 
